@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Penguin Fighter</title>
+    <style>
+      :root {
+        --ui-bg: rgba(10, 14, 23, 0.85);
+        --ui-text: #e9f2ff;
+        --accent: #6ee7ff;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #0b1220;
+        color: var(--ui-text);
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+        height: 100%;
+        overflow: hidden;
+      }
+
+      #gameRoot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+      }
+
+      canvas {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+        outline: none;
+        /* Sky should take up about 2/3 of the screen */
+        background: linear-gradient(#93c5fd 0%, #e0f2fe 66%, #a7f3d0 68%);
+        image-rendering: pixelated;
+      }
+
+      .hud {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        padding: 10px 12px;
+        background: var(--ui-bg);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 10px;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        pointer-events: none;
+      }
+
+      .hud .pill {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        padding: 6px 10px;
+        font-size: 12px;
+        letter-spacing: 0.3px;
+      }
+
+      .overlay {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(1200px 600px at 50% 0%, rgba(131, 216, 255, 0.07), rgba(0,0,0,0));
+        pointer-events: none;
+      }
+
+      .panel {
+        pointer-events: auto;
+        width: min(720px, 92vw);
+        background: var(--ui-bg);
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 16px;
+        padding: 18px 20px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+      }
+
+      .title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .title h1 {
+        margin: 0;
+        font-size: 28px;
+        letter-spacing: 0.4px;
+      }
+      .title .subtitle {
+        font-size: 14px;
+        color: #c7d2fe;
+        opacity: 0.9;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px 18px;
+      }
+
+      .kbd {
+        display: inline-block;
+        min-width: 20px;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: rgba(255,255,255,0.08);
+        border: 1px solid rgba(255,255,255,0.18);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        font-size: 12px;
+      }
+
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="gameRoot">
+      <canvas id="game" width="1280" height="720" tabindex="0" aria-label="Penguin Fighter Canvas"></canvas>
+    </div>
+
+    <div class="hud" aria-live="polite" aria-atomic="true">
+      <div class="pill" id="hudHealth">Health: 3</div>
+      <div class="pill" id="hudCapers">Capers: 0/1</div>
+      <div class="pill">Press <span class="kbd">H</span> for help</div>
+    </div>
+
+    <div class="overlay" id="helpOverlay">
+      <div class="panel">
+        <div class="title">
+          <h1>🐧 Penguin Fighter</h1>
+          <div class="subtitle">Rescue the sacred bottle of capers.</div>
+        </div>
+        <div style="height: 8px"></div>
+        <div class="grid">
+          <div><strong>Move</strong></div>
+          <div><span class="kbd">←</span> <span class="kbd">→</span> or <span class="kbd">A</span> <span class="kbd">D</span></div>
+          <div><strong>Jump</strong></div>
+          <div><span class="kbd">Space</span> or <span class="kbd">W</span> <span class="kbd">↑</span></div>
+          <div><strong>Attack</strong></div>
+          <div><span class="kbd">J</span> or <span class="kbd">Z</span></div>
+          <div><strong>Pause</strong></div>
+          <div><span class="kbd">P</span></div>
+          <div><strong>Help</strong></div>
+          <div><span class="kbd">H</span></div>
+        </div>
+        <div style="height: 12px"></div>
+        <div style="font-size: 13px; opacity: 0.9;">
+          Tip: Defeat the dogs-in-suits, avoid hazards, and make it to the shimmering bottle of capers at the far right.
+        </div>
+        <div style="height: 14px"></div>
+        <div style="display:flex; gap:10px; align-items:center">
+          <button id="startButton" style="pointer-events:auto; cursor:pointer; background:#22d3ee; color:#06203a; border:none; border-radius:10px; padding:8px 12px; font-weight:600;">Start</button>
+          <div style="opacity:0.8; font-size:12px;">You can also press <span class="kbd">H</span> to hide/show this panel.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="winOverlay">
+      <div class="panel">
+        <div class="title">
+          <h1>🎉 You rescued the Capers!</h1>
+          <div class="subtitle">The penguin's dinner is saved.</div>
+        </div>
+        <div style="height: 10px"></div>
+        <div>
+          Press <span class="kbd">R</span> to play again.
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="loseOverlay">
+      <div class="panel">
+        <div class="title">
+          <h1>💥 The suits got you!</h1>
+          <div class="subtitle">Try again and slice smarter.</div>
+        </div>
+        <div style="height: 10px"></div>
+        <div>
+          Press <span class="kbd">R</span> to retry.
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Penguin Fighter — Single-file canvas game
+      // No server required. Open index.html directly.
+
+      // =============================
+      // Utilities
+      // =============================
+      class RNG {
+        constructor(seed = 1337) { this.seed = seed >>> 0; }
+        next() {
+          // xorshift32
+          let x = this.seed;
+          x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+          this.seed = x >>> 0;
+          return this.seed / 0xffffffff;
+        }
+        range(min, max) { return min + (max - min) * this.next(); }
+        pick(arr) { return arr[(this.next() * arr.length) | 0]; }
+      }
+
+      class Vec2 {
+        constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+        copy() { return new Vec2(this.x, this.y); }
+        add(v) { this.x += v.x; this.y += v.y; return this; }
+        scale(s) { this.x *= s; this.y *= s; return this; }
+      }
+
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+      function aabbIntersect(ax, ay, aw, ah, bx, by, bw, bh) {
+        return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+      }
+
+      // =============================
+      // Input
+      // =============================
+      class Input {
+        constructor(target) {
+          this.keysDown = new Set();
+          this.justPressed = new Set();
+          target.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (!this.keysDown.has(k)) this.justPressed.add(k);
+            this.keysDown.add(k);
+            // Prevent page scroll on arrows/space
+            if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+          });
+          target.addEventListener('keyup', (e) => {
+            const k = e.key.toLowerCase();
+            this.keysDown.delete(k);
+          });
+        }
+        isDown(...aliases) { return aliases.some(a => this.keysDown.has(a)); }
+        isPressed(...aliases) {
+          const pressed = aliases.some(a => this.justPressed.has(a));
+          return pressed;
+        }
+        endFrame() { this.justPressed.clear(); }
+      }
+
+      // =============================
+      // Rendering helpers (no external assets)
+      // =============================
+      function drawCutePenguin(ctx, x, y, options = {}) {
+        const { facingRight = true, blink = false, swingT = 0, scale = 1, glow = false, bigKnife = false } = options;
+        ctx.save();
+        ctx.translate(x, y);
+        if (!facingRight) ctx.scale(-1, 1);
+        ctx.scale(scale, scale);
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.beginPath();
+        ctx.ellipse(0, 42, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Belly
+        ctx.fillStyle = '#f5fbff';
+        ctx.beginPath();
+        ctx.ellipse(0, 8, 18, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Body
+        const bodyGrad = ctx.createLinearGradient(0, -28, 0, 20);
+        bodyGrad.addColorStop(0, '#0f172a');
+        bodyGrad.addColorStop(1, '#1f2a44');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 22, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Face mask
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 16, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Beak
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(6, -6);
+        ctx.lineTo(16, -2);
+        ctx.lineTo(6, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Eyes
+        ctx.fillStyle = '#0b1020';
+        const eyeOpen = !blink;
+        if (eyeOpen) {
+          ctx.beginPath(); ctx.arc(-6, -10, 2.3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(2, -10, 2.3, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillRect(-8, -10, 4, 1);
+          ctx.fillRect(0, -10, 4, 1);
+        }
+
+        // Glow aura if powered
+        if (glow) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, 46);
+          grad.addColorStop(0, 'rgba(147, 197, 253, 0.35)');
+          grad.addColorStop(1, 'rgba(59, 130, 246, 0.05)');
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.ellipse(0, 0, 28, 40, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        // Flippers
+        ctx.fillStyle = '#1f2937';
+        // Back flipper
+        ctx.beginPath();
+        ctx.ellipse(-16, 0, 5, 12, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Front flipper holding knife
+        ctx.save();
+        ctx.translate(14, 0);
+        // Swing animation: -1.2 rad to +0.6 rad
+        const swing = -1.2 + (Math.min(1, Math.max(0, swingT)) * 1.8);
+        ctx.rotate(swing);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5, 12, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Knife (cute, tiny)
+        // Handle
+        ctx.fillStyle = '#78350f';
+        const handleLen = bigKnife ? 14 : 10;
+        ctx.fillRect(2, -10, handleLen, 4);
+        // Guard
+        ctx.fillStyle = '#9ca3af';
+        ctx.fillRect(1 + handleLen, -12, 2, 8);
+        // Blade
+        const bladeEnd = bigKnife ? 52 : 40;
+        const bladeGrad = ctx.createLinearGradient(12, -18, bladeEnd, -4);
+        bladeGrad.addColorStop(0, '#f3f4f6');
+        bladeGrad.addColorStop(1, '#9ca3af');
+        ctx.fillStyle = bladeGrad;
+        ctx.beginPath();
+        ctx.moveTo(13, -10);
+        ctx.lineTo(bladeEnd - 2, -16);
+        ctx.lineTo(bladeEnd - 4, -4);
+        ctx.lineTo(13, -6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Feet
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.ellipse(-8, 28, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(8, 28, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawDogInSuit(ctx, x, y, facingRight = false, scale = 1.2) {
+        ctx.save();
+        ctx.translate(x, y);
+        if (!facingRight) ctx.scale(-1, 1);
+        ctx.scale(scale, scale);
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.24)';
+        ctx.beginPath();
+        ctx.ellipse(0, 42, 26, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Suit body
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(-18, -2, 36, 40);
+        // Lapels
+        ctx.fillStyle = '#1f2937';
+        ctx.beginPath();
+        ctx.moveTo(-18, -2); ctx.lineTo(-8, 12); ctx.lineTo(0, -2); ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(18, -2); ctx.lineTo(8, 12); ctx.lineTo(0, -2); ctx.closePath();
+        ctx.fill();
+        // Tie
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-2, 2, 4, 14);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-5, 4); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill();
+
+        // Head
+        ctx.fillStyle = '#925d3c';
+        ctx.beginPath(); ctx.ellipse(0, -18, 18, 14, 0, 0, Math.PI * 2); ctx.fill();
+        // Ears
+        ctx.beginPath(); ctx.ellipse(-10, -28, 5, 8, 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(10, -28, 5, 8, -0.2, 0, Math.PI * 2); ctx.fill();
+        // Muzzle
+        ctx.fillStyle = '#f5deb3';
+        ctx.beginPath(); ctx.ellipse(0, -14, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+        // Nose and eyes
+        ctx.fillStyle = '#0b1020';
+        ctx.beginPath(); ctx.arc(0, -16, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-6, -20, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(6, -20, 2, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawCapersBottle(ctx, x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        // Shine
+        const g = ctx.createLinearGradient(0, -24, 0, 24);
+        g.addColorStop(0, '#e0f2fe');
+        g.addColorStop(0.5, '#67e8f9');
+        g.addColorStop(1, '#3b82f6');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(-10, -20);
+        ctx.quadraticCurveTo(0, -30, 10, -20);
+        ctx.lineTo(10, 16);
+        ctx.quadraticCurveTo(0, 26, -10, 16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Capers inside
+        ctx.fillStyle = '#065f46';
+        for (let i = 0; i < 12; i++) {
+          const px = -7 + (i * 14 / 11);
+          const py = -8 + ((i * 19) % 16) - 2;
+          ctx.beginPath(); ctx.arc(px, py, 1.3, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Cap
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(-8, -24, 16, 6);
+        ctx.restore();
+      }
+
+      // =============================
+      // Game objects
+      // =============================
+      class Entity {
+        constructor(x, y, w, h) {
+          this.position = new Vec2(x, y);
+          this.size = new Vec2(w, h);
+          this.velocity = new Vec2(0, 0);
+          this.onGround = false;
+          this.facingRight = true;
+          this.alive = true;
+          this.invulnTimer = 0;
+        }
+        get x() { return this.position.x; }
+        get y() { return this.position.y; }
+        get w() { return this.size.x; }
+        get h() { return this.size.y; }
+        bbox() { return { x: this.x - this.w/2, y: this.y - this.h/2, w: this.w, h: this.h }; }
+      }
+
+      class Player extends Entity {
+        constructor(x, y) {
+          super(x, y, 48, 68);
+          this.maxHealth = 3;
+          this.health = this.maxHealth;
+          this.attackCooldown = 0;
+          this.attackActive = 0;
+          this.attackAnim = 0; // 0..1 swing animation
+          this.animationTime = 0;
+          this.blinkTimer = 0;
+          this.collectedCapers = false;
+          this.powerTimer = 0;
+        }
+        update(dt, world, input) {
+          if (!this.alive) return;
+
+          // Timers
+          this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+          this.attackActive = Math.max(0, this.attackActive - dt);
+          if (this.attackAnim > 0) this.attackAnim = Math.max(0, this.attackAnim - dt / 0.22);
+          this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+          this.animationTime += dt;
+          this.blinkTimer = (this.blinkTimer + dt) % 4.2;
+          this.powerTimer = Math.max(0, this.powerTimer - dt);
+
+          // Horizontal
+          const moveLeft = input.isDown('a', 'arrowleft');
+          const moveRight = input.isDown('d', 'arrowright');
+          const accel = 1600;
+          const maxSpeed = 220;
+          const friction = 1600;
+
+          if (moveLeft && !moveRight) {
+            this.velocity.x = clamp(this.velocity.x - accel * dt, -maxSpeed, maxSpeed);
+            this.facingRight = false;
+          } else if (moveRight && !moveLeft) {
+            this.velocity.x = clamp(this.velocity.x + accel * dt, -maxSpeed, maxSpeed);
+            this.facingRight = true;
+          } else {
+            // friction
+            if (Math.abs(this.velocity.x) < 6) this.velocity.x = 0;
+            else this.velocity.x += -Math.sign(this.velocity.x) * friction * dt;
+          }
+
+          // Jump
+          const wantJump = input.isPressed('w', 'arrowup', ' ');
+          if (wantJump && this.onGround) {
+            this.velocity.y = -420;
+            this.onGround = false;
+          }
+
+          // Gravity
+          this.velocity.y += world.gravity * dt;
+          if (this.velocity.y > 900) this.velocity.y = 900;
+
+          // Attack
+          if (this.attackCooldown === 0 && input.isPressed('j', 'z')) {
+            this.attackCooldown = 0.45; // seconds
+            this.attackActive = 0.18;
+            this.attackAnim = 1; // start swing
+          }
+
+          // Integrate
+          const nextX = this.position.x + this.velocity.x * dt;
+          const nextY = this.position.y + this.velocity.y * dt;
+
+          // Collide with world platforms
+          const bb = { x: nextX - this.w/2, y: nextY - this.h/2, w: this.w, h: this.h };
+          const collisions = world.querySolids(bb);
+          // Vertical resolution
+          this.onGround = false;
+          let resolvedY = nextY;
+          for (const s of collisions) {
+            const prevBottom = this.y + this.h/2;
+            const nextBottom = nextY + this.h/2;
+            const prevTop = this.y - this.h/2;
+            const nextTop = nextY - this.h/2;
+            if (prevBottom <= s.y && nextBottom > s.y) {
+              // Landed on top
+              resolvedY = s.y - this.h/2;
+              this.velocity.y = 0;
+              this.onGround = true;
+            } else if (prevTop >= s.y + s.h && nextTop < s.y + s.h) {
+              // Hit head
+              resolvedY = s.y + s.h + this.h/2;
+              this.velocity.y = 0;
+            }
+          }
+
+          // Horizontal resolution (simple; prevents tunneling against walls)
+          let resolvedX = nextX;
+          const hbb = { x: nextX - this.w/2, y: resolvedY - this.h/2, w: this.w, h: this.h };
+          const hcoll = world.querySolids(hbb);
+          for (const s of hcoll) {
+            const prevRight = this.x + this.w/2;
+            const nextRight = nextX + this.w/2;
+            const prevLeft = this.x - this.w/2;
+            const nextLeft = nextX - this.w/2;
+            if (prevRight <= s.x && nextRight > s.x) {
+              resolvedX = s.x - this.w/2;
+              this.velocity.x = 0;
+            } else if (prevLeft >= s.x + s.w && nextLeft < s.x + s.w) {
+              resolvedX = s.x + s.w + this.w/2;
+              this.velocity.x = 0;
+            }
+          }
+
+          this.position.x = resolvedX;
+          this.position.y = resolvedY;
+
+          // World bounds
+          this.position.x = clamp(this.position.x, 0 + this.w/2, world.width - this.w/2);
+          this.position.y = clamp(this.position.y, -2000, world.height + 1000);
+
+          // Attack hit detection
+          if (this.attackActive > 0) {
+            const power = this.powerTimer > 0;
+            const rangeMul = power ? 1.8 : 1.0;
+            const reachBase = 18 * rangeMul;
+            const hbSize = 36 * rangeMul;
+            const reachX = this.facingRight ? this.x + this.w/2 + reachBase : this.x - this.w/2 - reachBase;
+            const hitbox = { x: reachX - hbSize/2, y: this.y - hbSize/2, w: hbSize, h: hbSize };
+            for (const e of world.enemies) {
+              if (!e.alive) continue;
+              const eb = e.bbox();
+              if (aabbIntersect(hitbox.x, hitbox.y, hitbox.w, hitbox.h, eb.x, eb.y, eb.w, eb.h)) {
+                e.takeHit(1, this.facingRight ? 180 : -180, -120);
+              }
+            }
+          }
+
+          // Hazards
+          for (const h of world.hazards) {
+            const hb = { x: h.x, y: h.y, w: h.w, h: h.h };
+            const pb = this.bbox();
+            if (aabbIntersect(hb.x, hb.y, hb.w, hb.h, pb.x, pb.y, pb.w, pb.h)) {
+              this.hurt(1, Math.sign(this.x - (h.x + h.w/2)) * 220, -200);
+            }
+          }
+
+          // Capers bottle
+          if (!this.collectedCapers && world.capers) {
+            const cb = world.capers.bbox();
+            const pb = this.bbox();
+            if (aabbIntersect(cb.x, cb.y, cb.w, cb.h, pb.x, pb.y, pb.w, pb.h)) {
+              this.collectedCapers = true;
+              world.onWin();
+            }
+          }
+        }
+        draw(ctx) {
+          const blink = this.blinkTimer < 0.06; // quick blink
+          const power = this.powerTimer > 0;
+          const scale = power ? 1.25 : 1.15; // larger character
+          const swingT = 1 - this.attackAnim; // 0..1 progression
+          drawCutePenguin(ctx, this.x, this.y - 4 + Math.sin(this.animationTime * (this.onGround ? 6 : 10)) * (this.onGround ? 0.8 : 1.5), {
+            facingRight: this.facingRight,
+            blink,
+            swingT,
+            scale,
+            glow: power,
+            bigKnife: power,
+          });
+          // Flash effect on invuln
+          if (this.invulnTimer > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.4;
+            ctx.fillStyle = '#93c5fd';
+            const b = this.bbox();
+            ctx.fillRect(b.x, b.y, b.w, b.h);
+            ctx.restore();
+          }
+          // Attack arc indicator
+          if (this.attackActive > 0) {
+            ctx.save();
+            ctx.globalAlpha = 0.35;
+            ctx.fillStyle = '#a5f3fc';
+            const power = this.powerTimer > 0;
+            const reachBase = power ? 32 : 18;
+            const rx = this.facingRight ? this.x + this.w/2 + reachBase : this.x - this.w/2 - reachBase;
+            const rw = power ? 30 : 22;
+            const rh = power ? 20 : 14;
+            ctx.beginPath();
+            ctx.ellipse(rx, this.y - 4, rw, rh, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        hurt(amount, knockX = 0, knockY = 0) {
+          if (this.invulnTimer > 0 || !this.alive) return;
+          this.health -= amount;
+          if (this.health <= 0) { this.alive = false; return; }
+          this.invulnTimer = 1.0;
+          this.velocity.x += knockX;
+          this.velocity.y += knockY;
+        }
+      }
+
+      class SuitDog extends Entity {
+        constructor(x, y) {
+          super(x, y, 44, 60);
+          this.health = 2;
+          this.patrolSpeed = 80;
+          this.patrolDir = Math.random() < 0.5 ? -1 : 1;
+          this.knockTimer = 0;
+        }
+        update(dt, world) {
+          if (!this.alive) return;
+          this.knockTimer = Math.max(0, this.knockTimer - dt);
+          // AI: patrol and chase if close
+          const distToPlayer = world.player.x - this.x;
+          const seePlayer = Math.abs(distToPlayer) < 260 && Math.abs(world.player.y - this.y) < 54;
+          let targetDir = this.patrolDir;
+          if (seePlayer) targetDir = Math.sign(distToPlayer);
+          if (this.knockTimer > 0) targetDir = Math.sign(this.velocity.x); // continue knockback slide
+
+          // Move
+          this.velocity.x = targetDir * this.patrolSpeed;
+          this.facingRight = this.velocity.x >= 0;
+          this.velocity.y += world.gravity * dt;
+
+          let nx = this.x + this.velocity.x * dt;
+          let ny = this.y + this.velocity.y * dt;
+          const bb = { x: nx - this.w/2, y: ny - this.h/2, w: this.w, h: this.h };
+          const coll = world.querySolids(bb);
+          // Vertical
+          for (const s of coll) {
+            const prevBottom = this.y + this.h/2;
+            const nextBottom = ny + this.h/2;
+            const prevTop = this.y - this.h/2;
+            const nextTop = ny - this.h/2;
+            if (prevBottom <= s.y && nextBottom > s.y) {
+              ny = s.y - this.h/2;
+              this.velocity.y = 0;
+              this.onGround = true;
+            } else if (prevTop >= s.y + s.h && nextTop < s.y + s.h) {
+              ny = s.y + s.h + this.h/2;
+              this.velocity.y = 0;
+            }
+          }
+          // Horizontal
+          const hbb = { x: nx - this.w/2, y: ny - this.h/2, w: this.w, h: this.h };
+          const hcoll = world.querySolids(hbb);
+          for (const s of hcoll) {
+            const prevRight = this.x + this.w/2;
+            const nextRight = nx + this.w/2;
+            const prevLeft = this.x - this.w/2;
+            const nextLeft = nx - this.w/2;
+            if (prevRight <= s.x && nextRight > s.x) { nx = s.x - this.w/2; this.velocity.x *= -1; this.patrolDir *= -1; }
+            else if (prevLeft >= s.x + s.w && nextLeft < s.x + s.w) { nx = s.x + s.w + this.w/2; this.velocity.x *= -1; this.patrolDir *= -1; }
+          }
+
+          this.position.x = clamp(nx, 0 + this.w/2, world.width - this.w/2);
+          this.position.y = ny;
+
+          // Damage player if colliding
+          const pb = world.player.bbox();
+          const eb = this.bbox();
+          if (world.player.alive && aabbIntersect(pb.x, pb.y, pb.w, pb.h, eb.x, eb.y, eb.w, eb.h)) {
+            world.player.hurt(1, Math.sign(world.player.x - this.x) * 280, -120);
+          }
+        }
+        draw(ctx) {
+          drawDogInSuit(ctx, this.x, this.y - 2, this.facingRight);
+        }
+        takeHit(dmg, kx, ky) {
+          if (!this.alive) return;
+          this.health -= dmg;
+          this.velocity.x += kx; this.velocity.y += ky;
+          this.knockTimer = 0.2;
+          if (this.health <= 0) { this.alive = false; }
+        }
+      }
+
+      class Bottle {
+        constructor(x, y) {
+          this.position = new Vec2(x, y);
+          this.size = new Vec2(24, 48);
+          this.bobbler = 0;
+        }
+        get x() { return this.position.x; }
+        get y() { return this.position.y; }
+        get w() { return this.size.x; }
+        get h() { return this.size.y; }
+        bbox() { return { x: this.x - this.w/2, y: this.y - this.h/2, w: this.w, h: this.h }; }
+        update(dt) { this.bobbler = (this.bobbler + dt) % 100; }
+        draw(ctx) { drawCapersBottle(ctx, this.x, this.y - 4 + Math.sin(this.bobbler * 2) * 2); }
+      }
+
+      class World {
+        constructor() {
+          this.width = 3600;
+          this.height = 560;
+          this.gravity = 1200;
+          this.solids = [];
+          this.hazards = [];
+          this.enemies = [];
+          this.player = new Player(120, 380);
+          this.capers = new Bottle(this.width - 120, 380);
+          this.cameraX = 0;
+          this.paused = false;
+          this.won = false;
+          this.lost = false;
+          this.powerups = [];
+          this.groundY = 460;
+        }
+        buildLevel() {
+          const groundY = 460;
+          this.groundY = groundY;
+          // Main ground
+          this.solids.push({ x: 0, y: groundY, w: this.width, h: 200 });
+
+          // Platforms
+          const platforms = [
+            { x: 360, y: 360, w: 200, h: 18 },
+            { x: 700, y: 320, w: 160, h: 18 },
+            { x: 1000, y: 300, w: 200, h: 18 },
+            { x: 1200, y: 380, w: 200, h: 18 },
+            { x: 1500, y: 340, w: 140, h: 18 },
+            { x: 1850, y: 320, w: 200, h: 18 },
+            { x: 2150, y: 360, w: 180, h: 18 },
+            { x: 2500, y: 320, w: 200, h: 18 },
+            { x: 2800, y: 360, w: 220, h: 18 },
+          ];
+          this.solids.push(...platforms);
+
+          // Hazards (ice spikes)
+          this.hazards.push(
+            { x: 560, y: groundY - 16, w: 40, h: 16 },
+            { x: 1720, y: groundY - 16, w: 40, h: 16 },
+            { x: 2380, y: groundY - 16, w: 40, h: 16 },
+          );
+
+          // Enemies
+          this.enemies.push(
+            new SuitDog(600, 400),
+            new SuitDog(980, 400),
+            new SuitDog(1420, 400),
+            new SuitDog(1900, 400),
+            new SuitDog(2300, 400),
+            new SuitDog(3000, 400),
+          );
+
+          // Power-up placement (glow/knife boost)
+          this.powerups.push(new PowerOrb(1600, 340));
+        }
+        reset() {
+          this.solids = [];
+          this.hazards = [];
+          this.enemies = [];
+          this.player = new Player(120, 380);
+          this.capers = new Bottle(this.width - 120, 380);
+          this.cameraX = 0;
+          this.paused = false;
+          this.won = false;
+          this.lost = false;
+          this.powerups = [];
+          this.buildLevel();
+        }
+        querySolids(bb) {
+          const res = [];
+          for (const s of this.solids) {
+            if (aabbIntersect(bb.x, bb.y, bb.w, bb.h, s.x, s.y, s.w, s.h)) res.push(s);
+          }
+          return res;
+        }
+        onWin() {
+          this.won = true;
+          this.paused = true;
+          document.getElementById('winOverlay').classList.remove('hidden');
+        }
+        onLose() {
+          if (this.lost) return;
+          this.lost = true;
+          this.paused = true;
+          document.getElementById('loseOverlay').classList.remove('hidden');
+        }
+      }
+
+      class PowerOrb {
+        constructor(x, y) {
+          this.position = new Vec2(x, y);
+          this.size = new Vec2(26, 26);
+          this.t = 0;
+          this.collected = false;
+        }
+        get x() { return this.position.x; }
+        get y() { return this.position.y; }
+        get w() { return this.size.x; }
+        get h() { return this.size.y; }
+        bbox() { return { x: this.x - this.w/2, y: this.y - this.h/2, w: this.w, h: this.h }; }
+        update(dt) { this.t = (this.t + dt) % 1000; }
+        draw(ctx) {
+          if (this.collected) return;
+          ctx.save();
+          const bob = Math.sin(this.t * 3) * 4;
+          ctx.translate(this.x, this.y + bob);
+          // Outer glow
+          ctx.globalCompositeOperation = 'lighter';
+          const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
+          g.addColorStop(0, 'rgba(56, 189, 248, 0.9)');
+          g.addColorStop(1, 'rgba(59, 130, 246, 0.05)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+          // Core
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = '#67e8f9';
+          ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+          // Sparkle
+          ctx.strokeStyle = '#a5f3fc';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // =============================
+      // Scene: drawing world with parallax
+      // =============================
+      function drawBackground(ctx, cameraX, width, height) {
+        // Sky gradient is in CSS background of canvas. Add far elements here.
+        const horizonY = height * 0.66;
+
+        // Far mountains/icebergs (parallax layer 1)
+        ctx.save();
+        ctx.translate(-cameraX * 0.25, 0);
+        ctx.fillStyle = '#d1fae5';
+        for (let i = -200; i < 4000; i += 460) {
+          ctx.beginPath();
+          ctx.moveTo(i + 60, horizonY);
+          ctx.lineTo(i + 180, horizonY - 120);
+          ctx.lineTo(i + 300, horizonY);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+
+        // Mid ice ridges (parallax layer 2)
+        ctx.save();
+        ctx.translate(-cameraX * 0.5, 0);
+        ctx.fillStyle = '#a7f3d0';
+        for (let i = -200; i < 4000; i += 320) {
+          ctx.beginPath();
+          ctx.moveTo(i, horizonY + 12);
+          ctx.lineTo(i + 100, horizonY - 10);
+          ctx.lineTo(i + 200, horizonY + 12);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawGroundAndPlatforms(ctx, world) {
+        ctx.save();
+        ctx.fillStyle = '#86efac';
+        for (const s of world.solids) {
+          // Draw only tops visible to player camera; texture with stripes
+          ctx.fillStyle = s.h > 30 ? '#86efac' : '#93c5fd';
+          ctx.fillRect(s.x, s.y, s.w, s.h);
+          if (s.h > 30) {
+            ctx.fillStyle = '#22c55e';
+            for (let x = s.x; x < s.x + s.w; x += 18) ctx.fillRect(x, s.y, 10, 4);
+          }
+        }
+        ctx.restore();
+
+        // Hazards (spikes)
+        ctx.save();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.strokeStyle = '#0ea5e9';
+        for (const h of world.hazards) {
+          for (let x = h.x; x < h.x + h.w; x += 8) {
+            ctx.beginPath();
+            ctx.moveTo(x, h.y + h.h);
+            ctx.lineTo(x + 4, h.y);
+            ctx.lineTo(x + 8, h.y + h.h);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // =============================
+      // Game Loop
+      // =============================
+      (function main() {
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        const input = new Input(window);
+        const world = new World();
+        world.buildLevel();
+
+        const hudHealth = document.getElementById('hudHealth');
+        const hudCapers = document.getElementById('hudCapers');
+        const helpOverlay = document.getElementById('helpOverlay');
+        const winOverlay = document.getElementById('winOverlay');
+        const loseOverlay = document.getElementById('loseOverlay');
+
+        function resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.floor(window.innerWidth * dpr);
+          const h = Math.floor(window.innerHeight * dpr);
+          canvas.width = w; canvas.height = h;
+          canvas.style.width = '100vw'; canvas.style.height = '100vh';
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+        }
+        window.addEventListener('resize', resize);
+        resize();
+        canvas.focus();
+
+        // Overlay toggles
+        let showHelp = true;
+        function setHelp(v) { showHelp = v; helpOverlay.classList.toggle('hidden', !v); }
+        setHelp(true);
+        document.getElementById('startButton').addEventListener('click', () => setHelp(false));
+
+        window.addEventListener('keydown', (e) => {
+          const k = e.key.toLowerCase();
+          if (k === 'h') setHelp(!showHelp);
+          if (k === 'p') world.paused = !world.paused;
+          if (k === 'r' && (world.won || world.lost)) {
+            winOverlay.classList.add('hidden');
+            loseOverlay.classList.add('hidden');
+            world.reset();
+          }
+        });
+
+        let last = performance.now();
+        function frame(now) {
+          const dt = Math.min(0.033, (now - last) / 1000); // clamp 30ms
+          last = now;
+
+          // Update
+          if (!world.paused) {
+            world.player.update(dt, world, input);
+            for (const e of world.enemies) e.update(dt, world);
+            world.capers.update(dt);
+            for (const p of world.powerups) p.update(dt);
+            // Power-up collision
+            for (const p of world.powerups) {
+              if (p.collected) continue;
+              const pb = world.player.bbox();
+              const hb = p.bbox();
+              if (aabbIntersect(pb.x, pb.y, pb.w, pb.h, hb.x, hb.y, hb.w, hb.h)) {
+                p.collected = true;
+                world.player.powerTimer = 12; // seconds
+              }
+            }
+            // Camera follows player with smoothing
+            const targetCam = clamp(world.player.x - canvas.width / 2 / 1.0, 0, world.width - canvas.width / 1.0);
+            world.cameraX += (targetCam - world.cameraX) * 0.08;
+
+            // Lose condition
+            if (!world.player.alive) world.onLose();
+          }
+
+          // Draw
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          ctx.save();
+          ctx.scale(1, 1); // keep 1:1 logical pixels; canvas already sized to DPR
+          drawBackground(ctx, world.cameraX, canvas.width, canvas.height);
+          // Position world so ground sits around 2/3 of the screen height
+          const baseline = Math.floor(canvas.height * 0.66);
+          const yOffset = baseline - world.groundY;
+          ctx.translate(-world.cameraX, yOffset);
+
+          drawGroundAndPlatforms(ctx, world);
+
+          // Entities
+          for (const p of world.powerups) p.draw(ctx);
+          world.capers.draw(ctx);
+          for (const e of world.enemies) if (e.alive) e.draw(ctx);
+          world.player.draw(ctx);
+
+          ctx.restore();
+
+          // HUD
+          hudHealth.textContent = `Health: ${world.player.health}`;
+          hudCapers.textContent = `Capers: ${world.player.collectedCapers ? 1 : 0}/1`;
+          // Optionally we could reflect power-up status via title attribute
+          if (world.player.powerTimer > 0) {
+            hudHealth.title = `Glow power active: ${world.player.powerTimer.toFixed(1)}s`;
+          } else {
+            hudHealth.title = '';
+          }
+
+          input.endFrame();
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>
+
+
